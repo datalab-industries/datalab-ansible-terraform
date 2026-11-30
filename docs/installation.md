@@ -17,7 +17,7 @@ The [Ansible documentation](https://docs.ansible.com/ansible/latest/getting_star
 
 ## Supported distributions
 
-The playbooks are tested on Ubuntu 22.04 and 24.04, and on Red Hat Enterprise Linux 9.7.
+The playbooks are tested on Ubuntu 22.04, 24.04 and 26.04, and on Red Hat Enterprise Linux 9.7.
 Other Debian-based distributions that use `apt` and `systemd` should work with minor changes.
 
 *datalab* itself runs in containers, so it can run on any distribution where Docker is installed separately (see [Rootless Docker and managed hosts](managed-hosts.md)).

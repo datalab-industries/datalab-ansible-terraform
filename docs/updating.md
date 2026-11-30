@@ -64,13 +64,41 @@ cd ../..
 ./sync-ansible-upstream.sh
 ```
 
-The script copies the upstream playbooks, `Makefile`, `README.md`, `requirements.*`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
+The script first updates itself, and asks which of its own changes to stage.
+It does not commit them at this point, and carries on as the new version even if they are declined.
+Any that were staged are included in the commit at the end of the sync.
+
+It then copies the upstream playbooks, `Makefile`, `README.md`, `requirements.*`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
 It asks for each change to the `ansible` directory to be reviewed before staging it, which matters most when the playbooks have local changes.
 It then commits the playbooks, `apply-patches.sh`, `docs/`, `zensical.toml` and the submodule update, so the history records exactly which version of the playbooks is running.
 Changes to the other copied files are left uncommitted for review.
 Files that upstream has deleted from `ansible/` are removed too, unless they have local changes, in which case the script keeps them and says so.
 
 The script never touches the vaults, the inventory or `deployment-notes/`, and does not copy `tools/` (see [Managing multiple deployments](dlmeta.md)).
+
+## Removing leftover files
+
+A sync only removes files that upstream has deleted from `ansible/` and `docs/`.
+Files elsewhere, such as old CI workflows, and roles left behind by earlier syncs, can be removed with:
+
+```shell
+./sync-ansible-upstream.sh --clean
+```
+
+Like a sync, this first updates the script itself.
+It then compares the deployment with the checked-out version of the submodule, without syncing anything else.
+It lists every file that upstream does not have, and says which ones upstream has deleted.
+The others were probably added by the deployment, such as its own roles or CI workflows, so check them before removing them.
+
+The script asks about each file in turn: `y` removes it, `n` or Enter keeps it, and `q` stops.
+Removals are staged but not committed, so they can be reviewed first.
+Files with uncommitted changes are kept.
+
+Only files tracked by git are listed, and never those that belong to the deployment:
+
+- `src/`, including plugins, patches and `src/public/custom`,
+- inventories (`ansible/inventory*`), `ansible/vaults/`, `ansible/group_vars/` and `ansible/host_vars/`,
+- `deployment-notes/` and `terraform/`.
 
 ## Keeping the checklist up to date
 

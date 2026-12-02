@@ -1,1 +1,1 @@
-FROM prom/node-exporter:v1.12.1
+FROM prom/node-exporter:v1.13.1

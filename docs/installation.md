@@ -9,7 +9,7 @@ title: Installation
 The server must:
 
 - be reachable over SSH, using the local SSH config,
-- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 24.04.
+- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 26.04.
 
 The local machine (the Ansible control node) needs a Unix-like OS (Linux, WSL or macOS) with `git`, `bash`, `make` and `sed`.
 
@@ -17,7 +17,7 @@ The [Ansible documentation](https://docs.ansible.com/ansible/latest/getting_star
 
 ## Supported distributions
 
-The playbooks are tested on Ubuntu 22.04 and 24.04, and on Red Hat Enterprise Linux 9.7.
+The playbooks are tested on Ubuntu 22.04, 24.04 and 26.04, and on Red Hat Enterprise Linux 9.7.
 Other Debian-based distributions that use `apt` and `systemd` should work with minor changes.
 
 *datalab* itself runs in containers, so it can run on any distribution where Docker is installed separately (see [Rootless Docker and managed hosts](managed-hosts.md)).

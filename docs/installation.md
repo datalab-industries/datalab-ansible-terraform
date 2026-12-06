@@ -41,11 +41,14 @@ make quickstart
 It is equivalent to:
 
 ```shell
-uv venv --python=3.13
-uv pip install -r requirements.txt
-uv run ansible-galaxy collection install -r ansible/requirements.yml
+uv sync
+ANSIBLE_COLLECTIONS_PATH=.ansible/collections uv run ansible-galaxy collection install -r ansible/requirements.yml
 cp ansible/inventory.example.yml ansible/inventory.yml
 ```
+
+The Python packages, including Ansible itself, are pinned in `uv.lock`, and the collections in `ansible/requirements.yml`.
+The collections are installed in `.ansible/collections` in the repository rather than in `~/.ansible`, so that deployments on different versions of the template do not share them.
+Both stay up to date by themselves (see [Updating the Ansible environment](updating.md#updating-the-ansible-environment)).
 
 It is safe to run again, as an existing inventory is never overwritten.
 `make install-ansible` only does the install, without touching the inventory.

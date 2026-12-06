@@ -3,13 +3,18 @@
 SHELL := /bin/bash
 RBW_AVAILABLE = $(shell command -v rbw 2> /dev/null)
 VAULT_PASS_ARGS = $(if $(RBW_AVAILABLE),--vault-password-file ./.vault-pass.sh, --ask-vault-pass)
+# Collections are installed in the repository rather than ~/.ansible, so that deployments on
+# different versions of the template do not share them
+export ANSIBLE_COLLECTIONS_PATH := $(CURDIR)/.ansible/collections
+COLLECTIONS_STAMP := .ansible/collections/.installed
 PLAYBOOK_CMD = uv run ansible-playbook $(VAULT_PASS_ARGS) -i ansible/inventory.yml ansible/playbook.yml
 VAULT_FILES := $(shell find ansible/vaults/ -type f) ansible/inventory.yml
 
 # Extract tags directly from YAML (faster but less accurate)
 VALID_TAGS := $(shell grep -r "tags:" ansible/playbook.yml | sed 's/.*tags://g' | tr -d '[]"' | tr ',' '\n' | tr -d ' ' | sort -u | grep -v '^$$')
 
-all: ansible/inventory.yml
+# `uv run` keeps .venv in sync with uv.lock, so only the collections need installing
+all: ansible/inventory.yml $(COLLECTIONS_STAMP)
 	$(PLAYBOOK_CMD)
 
 # Start a new deployment: install ansible, then create the inventory from the example
@@ -29,14 +34,20 @@ ansible/inventory.yml:
 	@cp ansible/inventory.example.yml $@
 	@echo "Created $@ from ansible/inventory.example.yml. Edit it before deploying."
 
-list:
+list: $(COLLECTIONS_STAMP)
 	uv run ansible-playbook --list-tags ansible/playbook.yml
 
 inventory: ansible/inventory.yml
 	uv run ansible-vault edit $(VAULT_PASS_ARGS) ansible/inventory.yml
 
-install-ansible: requirements.txt
-	uv venv --python=3.13; uv pip install -r requirements.txt; uv run ansible-galaxy collection install -r ansible/requirements.yml
+install-ansible: $(COLLECTIONS_STAMP)
+	uv sync
+
+# Reinstalled whenever ansible/requirements.yml changes, e.g., after a sync with upstream;
+# --force so that a sync to an older version of the template also downgrades them
+$(COLLECTIONS_STAMP): ansible/requirements.yml
+	uv run ansible-galaxy collection install --force -p "$(ANSIBLE_COLLECTIONS_PATH)" -r ansible/requirements.yml
+	@touch $@
 
 encrypt-vaults: ansible/inventory.yml
 	@echo "Encrypting all vault files in ansible/vaults/ directory: $(VAULT_FILES)";
@@ -67,7 +78,7 @@ docs-build: docs-reference
 # itself, so the inventory is created from inside the recipe instead.
 %:
 	@if echo "$(VALID_TAGS)" | grep -wq "$@"; then \
-		$(MAKE) --no-print-directory ansible/inventory.yml; \
+		$(MAKE) --no-print-directory ansible/inventory.yml $(COLLECTIONS_STAMP); \
 		echo "Running playbook with tag: $@"; \
 		$(PLAYBOOK_CMD) --tags=$@; \
 	else \

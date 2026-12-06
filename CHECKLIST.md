@@ -93,6 +93,7 @@ Without Borg, only *datalab*'s native snapshots are taken, and they are stored o
 - [ ] Set `datalab_prefix`, `prometheus_remote_write_url`, `prometheus_user` and `prometheus_password` in the inventory.
 - [ ] Run `make monitoring` and check that metrics appear in Grafana.
 - [ ] Set up alerts for disk space, container health and failed backups.
+- [ ] **Optional:** set `loki_push_url` to send the API and NGINX logs to Loki, then run `make` (`docs/logging.md`). Older *datalab* versions send plain text lines.
 
 ## Emails for failed cron jobs (optional)
 

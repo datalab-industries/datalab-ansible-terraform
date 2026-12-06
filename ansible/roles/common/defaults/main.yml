@@ -155,6 +155,26 @@ borg_venv_path: /opt/borgmatic
 monitoring_node_exporter_port: 9100
 monitoring_prometheus_port: 9090
 
+# =============================================================================
+# Logging
+# =============================================================================
+
+# When loki_push_url is set in the inventory, Grafana Alloy ships the logs of
+# the API and NGINX containers to that Loki push endpoint, and the API is told
+# to log in JSON. When it is unset, this role removes any Alloy container.
+# For example:
+#   loki_push_url: https://grafana.datalab.industries/loki/api/v1/push
+# loki_push_url:
+
+# Basic auth for the push endpoint; by default, the same credentials as the
+# Prometheus remote write
+loki_user: "{{ prometheus_user | default('') }}"
+loki_password: "{{ prometheus_password | default('') }}"
+
+# Port of Alloy's own HTTP server (its UI and readiness check), which uses host
+# networking and is bound to 127.0.0.1. Override it if the port is taken.
+logging_alloy_port: 12345
+
 
 # =============================================================================
 # Emails for failed cron jobs

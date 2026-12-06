@@ -127,6 +127,9 @@
     - role: monitoring
       name: Install and configure prometheus monitoring stack
       tags: [monitoring]
+    - role: logging
+      name: Ship container logs to Loki with Alloy
+      tags: [logging]
 
   tasks:
     - name: Keep all packages up-to-date

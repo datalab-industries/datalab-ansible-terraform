@@ -68,9 +68,9 @@ The script first updates itself, and asks which of its own changes to stage.
 It does not commit them at this point, and carries on as the new version even if they are declined.
 Any that were staged are included in the commit at the end of the sync.
 
-It then copies the upstream playbooks, `Makefile`, `README.md`, `requirements.*`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
+It then copies the upstream playbooks, `Makefile`, `README.md`, `pyproject.toml`, `uv.lock`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
 It asks for each change to the `ansible` directory to be reviewed before staging it, which matters most when the playbooks have local changes.
-It then commits the playbooks, `apply-patches.sh`, `docs/`, `zensical.toml` and the submodule update, so the history records exactly which version of the playbooks is running.
+It then commits the playbooks, `apply-patches.sh`, `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` and the submodule update, so the history records exactly which version of the playbooks is running.
 Changes to the other copied files are left uncommitted for review.
 Files that upstream has deleted from `ansible/` are removed too, unless they have local changes, in which case the script keeps them and says so.
 

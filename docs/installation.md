@@ -9,7 +9,7 @@ title: Installation
 The server must:
 
 - be reachable over SSH, using the local SSH config,
-- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 24.04.
+- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 26.04.
 
 The local machine (the Ansible control node) needs a Unix-like OS (Linux, WSL or macOS) with `git`, `bash`, `make` and `sed`.
 

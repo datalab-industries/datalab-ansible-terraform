@@ -16,19 +16,9 @@
     state: present
     update_cache: true
 
-- name: Install required system packages (26.04)
+- name: Install required system packages (24.04+)
   become: true
-  when: ansible_distribution == 'Ubuntu' and ansible_distribution_major_version == '26'
-  ansible.builtin.apt:
-    pkg:
-      - ca-certificates
-      - python3-pip
-    state: present
-    update_cache: true
-
-- name: Install required system packages (24.04)
-  become: true
-  when: ansible_distribution == 'Ubuntu' and ansible_distribution_major_version == '24'
+  when: ansible_distribution == 'Ubuntu' and ansible_distribution_major_version is version('24', '>=')
   ansible.builtin.apt:
     pkg:
       - ca-certificates

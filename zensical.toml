@@ -46,6 +46,7 @@ nav = [
     { "Overview" = "features.md" },
     { "Backups" = "backups.md" },
     { "Monitoring" = "monitoring.md" },
+    { "Sending logs to Loki" = "logging.md" },
     { "Emails for failed cron jobs" = "cron-email.md" },
     { "ChemInventory syncing" = "cheminventory.md" },
     { "Plugins" = "plugins.md" },

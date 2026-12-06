@@ -167,11 +167,18 @@
     path: "{{ ansible_user_home_dir }}/datalab/webapp/public/custom"
     state: absent
 
+# Compose passes this file to the API container as its environment. When logs
+# are shipped to Loki (loki_push_url), PYDATALAB_LOG_FORMAT=json is added so
+# that the API logs one JSON object per line, unless the file already sets it.
 - name: Copy encrypted API env file from vault
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/vaults/datalab/.env_server"
+    content: "{{ api_env ~ (api_env_log_format if add_log_format else '') }}"
     dest: "{{ ansible_user_home_dir }}/datalab/pydatalab/.env"
     mode: "0644"
+  vars:
+    api_env: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/vaults/datalab/.env_server', rstrip=false) }}"
+    add_log_format: "{{ loki_push_url | default('') | length > 0 and api_env is not search('(?m)^\\s*(export\\s+)?PYDATALAB_LOG_FORMAT\\s*=') }}"
+    api_env_log_format: "{{ '' if api_env is search('\\n$') or api_env | length == 0 else '\n' }}# Added by ansible, as loki_push_url is set\nPYDATALAB_LOG_FORMAT=json\n"
 
 - name: Get git tag version locally to use as fact
   delegate_to: localhost

@@ -78,7 +78,7 @@ NIGHTLY_REF = "origin/main"
 # What `dlmeta sync` runs in a deployment, and everything that the script overwrites
 SYNC_SCRIPT = "sync-ansible-upstream.sh"
 SYNC_PATHS = (
-    "ansible", "Makefile", ".vault-pass.sh", "README.md", "requirements.in", "requirements.txt", SYNC_SCRIPT,
+    "ansible", "Makefile", ".vault-pass.sh", "README.md", "pyproject.toml", "uv.lock", SYNC_SCRIPT,
     "docs", "zensical.toml", "CHECKLIST.md", ".gitignore",
 )
 # Where the "Supported versions" table lives in a release of the rules, newest layout first
@@ -1181,7 +1181,9 @@ def cmd_sync(args) -> None:
                 continue
             before = _git(repo, "rev-parse", "HEAD")
             # Its upstream copy, as the deployment's own may be old, and is overwritten while running
-            code = subprocess.run(["bash", str(repo / path / SYNC_SCRIPT)], cwd=repo, env=_repo_env()).returncode
+            # The version was chosen above, so the script should not offer the latest release
+            code = subprocess.run(["bash", str(repo / path / SYNC_SCRIPT)], cwd=repo,
+                                  env={**_repo_env(), "SYNC_SKIP_RELEASE_CHECK": "1"}).returncode
             results[repo.name] = "committed" if _git(repo, "rev-parse", "HEAD") != before else "nothing committed"
             if code != 0:
                 results[repo.name] = f"FAILED with exit code {code}, {results[repo.name]}"

@@ -77,9 +77,16 @@ It does not commit them at this point, and carries on as the new version even if
 Any that were staged are included in the commit at the end of the sync.
 
 It then copies the upstream playbooks, `Makefile`, `README.md`, `pyproject.toml`, `uv.lock`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
-It asks for each change to the `ansible` directory to be reviewed before staging it, which matters most when the playbooks have local changes.
-It then commits the playbooks, `apply-patches.sh`, `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` and the submodule update, so the history records exactly which version of the playbooks is running.
-Changes to the other copied files are left uncommitted for review.
+It asks for each change to the `ansible` directory, the `Makefile` and the script itself to be reviewed before staging it, which matters most when they have local changes.
+It then commits them with `apply-patches.sh`, `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` and the submodule update, so the history records exactly which version of the playbooks is running.
+Changes to `README.md`, `.vault-pass.sh` and `CHECKLIST.md` are left uncommitted for review.
+
+!!! note
+    Copies of the script from before it could update itself stop partway through a sync to a newer template, as they try to copy `requirements.*`, which upstream no longer has.
+    For the first sync after updating to this version, run the submodule's copy instead (as `dlmeta sync` does):
+    ```shell
+    bash src/datalab-ansible-terraform/sync-ansible-upstream.sh
+    ```
 Files that upstream has deleted from `ansible/` are removed too, unless they have local changes, in which case the script keeps them and says so.
 
 The script never touches the vaults, the inventory or `deployment-notes/`, and does not copy `tools/` (see [Managing multiple deployments](dlmeta.md)).

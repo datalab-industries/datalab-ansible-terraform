@@ -18,6 +18,33 @@ if [ $# -gt 0 ]; then
     exit 1
 fi
 
+# Output helpers: a heading per step, indented details, and colour only on a terminal
+# (and not with NO_COLOR, see https://no-color.org)
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    BOLD=$'\e[1m' DIM=$'\e[2m' RED=$'\e[31m' GREEN=$'\e[32m' YELLOW=$'\e[33m' BLUE=$'\e[34m' RESET=$'\e[0m'
+else
+    BOLD="" DIM="" RED="" GREEN="" YELLOW="" BLUE="" RESET=""
+fi
+step() { printf '\n%s==>%s %s%s%s\n' "$BLUE$BOLD" "$RESET" "$BOLD" "$*" "$RESET"; }
+info() { printf '    %s\n' "$*"; }
+warn() { printf '    %sWarning: %s%s\n' "$YELLOW" "$*" "$RESET" >&2; }
+error() { printf '%sError: %s%s\n' "$RED$BOLD" "$*" "$RESET" >&2; }
+# Lists files from `git status --short` or `git diff --name-status`, with words for their status
+list_files() {
+    local line status path word colour
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        if [[ "$line" == *$'\t'* ]]; then status=${line%%$'\t'*} path=${line#*$'\t'}; else status=${line:0:2} path=${line:3}; fi
+        case "$status" in
+            *U* | AA | DD) word="conflict" colour=$RED$BOLD ;;
+            "??" | *A*) word="new" colour=$GREEN ;;
+            *D*) word="removed" colour=$RED ;;
+            *) word="changed" colour=$YELLOW ;;
+        esac
+        printf '      %s%-8s%s %s\n' "$colour" "$word" "$RESET" "$path"
+    done
+}
+
 # Check for DATALAB_ANSIBLE_TEMPLATE_DIR environment variable
 # If set, use that as the TEMPLATE_ROOT directory
 # Otherwise, use "src" as the default
@@ -38,7 +65,7 @@ UPSTREAM_ONLY=(".github/")
 # Without this check, git commands in an uninitialised submodule would silently run
 # against the deployment repository instead.
 if [ ! -f "$UPSTREAM/$SCRIPT" ]; then
-    echo "Error: $UPSTREAM/$SCRIPT not found. Run this from the root of the deployment," >&2
+    error "$UPSTREAM/$SCRIPT not found. Run this from the root of the deployment,"
     echo "after 'git submodule update --init $UPSTREAM'." >&2
     exit 1
 fi
@@ -47,7 +74,7 @@ fi
 # removals from the end of a previous sync. Changes to this script are left out, as an older
 # copy stages them when it updates itself, before running this one.
 if ! git diff --cached --quiet -- . ":(exclude)$SCRIPT"; then
-    echo "Error: there are staged changes, which the sync would commit along with its own." >&2
+    error "there are staged changes, which the sync would commit along with its own."
     echo "Commit or unstage them first (see 'git status')." >&2
     exit 1
 fi
@@ -57,7 +84,7 @@ fi
 check_latest_release() {
     local latest current answer
     if ! git -C "$UPSTREAM" fetch --quiet --tags 2>/dev/null; then
-        echo "Warning: could not fetch tags in $UPSTREAM, so not checking for a newer release." >&2
+        warn "could not fetch tags in $UPSTREAM, so not checking for a newer release."
         return 0
     fi
     # The newest vX.Y.Z tag, skipping pre-releases
@@ -67,13 +94,14 @@ check_latest_release() {
         return 0
     fi
     current=$(git -C "$UPSTREAM" describe --tags --always)
-    echo "$UPSTREAM is at $current, but the latest upstream release is $latest."
-    read -r -p "Check out $latest before continuing? [Y/n] " answer || answer=n
+    step "Checking for a newer release"
+    info "$UPSTREAM is at $current, but the latest release is $latest."
+    read -r -p "    Check out $latest before syncing? [Y/n] " answer || answer=n
     case "$answer" in
-        n | N) echo "Continuing with $current." ;;
+        n | N) info "Staying on $current." ;;
         *)
             git -C "$UPSTREAM" checkout --quiet "$latest"
-            echo "Checked out $latest in $UPSTREAM."
+            info "${GREEN}Checked out $latest.${RESET}"
             ;;
     esac
 }
@@ -88,14 +116,14 @@ fi
 # rsync replaces the file rather than writing into it, so this is safe while it is running.
 # The copies are then identical, so the new version does not do this again.
 if ! cmp -s "$UPSTREAM/$SCRIPT" "$SCRIPT"; then
-    echo "Updating $SCRIPT from upstream: choose which of its changes to stage."
+    step "Updating $SCRIPT"
+    info "Choose which of its changes to stage; it then carries on as the new version."
     rsync -a --checksum "$UPSTREAM/$SCRIPT" "$SCRIPT"
     if git ls-files --error-unmatch -- "$SCRIPT" > /dev/null 2>&1; then
         git add -p -- "$SCRIPT"
     else
         git add -- "$SCRIPT"
     fi
-    echo "Continuing with the updated $SCRIPT."
     exec bash "./$SCRIPT" "$@"
 fi
 
@@ -134,61 +162,66 @@ clean_files() {
         fi
     done < <(git ls-files -z)
 
+    step "Checking for leftover files"
     if [ ${#extra[@]} -eq 0 ]; then
-        echo "No files to clean up: upstream has all of the files that it should."
+        info "None: every file is in the upstream template."
         return
     fi
 
-    echo "Files that are not in the upstream template, or are only for upstream's use:"
+    info "These files are not in the upstream template, or are only for upstream's use:"
     for path in "${extra[@]}"; do
         # Tell apart leftovers from upstream and files that were added locally
         deleted=$(git -C "$UPSTREAM" log -1 --diff-filter=D --no-renames --format='%h, %cs' HEAD -- ":(literal)$path")
         if is_upstream_only "$path"; then
-            echo "  $path (only for upstream's use)"
+            info "  $path ${DIM}(only for upstream's use)${RESET}"
         elif [ -n "$deleted" ]; then
-            echo "  $path (deleted upstream in $deleted)"
+            info "  $path ${DIM}(deleted upstream in $deleted)${RESET}"
         else
-            echo "  $path (no deletion found in upstream's history, so probably added locally)"
+            info "  $path ${DIM}(never in upstream, so probably added locally: check before removing)${RESET}"
         fi
     done
     echo
 
     for path in "${extra[@]}"; do
         # Anything but an explicit yes keeps the file; s (or q) or end of input keeps the rest
-        read -r -p "Remove $path? [y/N/s(kip the rest)] " answer || { echo; break; }
+        read -r -p "    Remove $path? [y/N/s(kip the rest)] " answer || { echo; break; }
         case "$answer" in
             y | Y)
                 # git rm refuses to remove files with uncommitted changes, which would be lost
                 if git rm -q -- ":(literal)$path"; then
                     removed=$((removed + 1))
                 else
-                    echo "Kept $path."
+                    info "Kept $path, which has uncommitted changes."
                 fi
                 ;;
             s | S | q | Q) break ;;
         esac
     done
 
-    echo "Removed $removed file(s)."
     if [ "$removed" -gt 0 ]; then
-        echo "The removals are staged but not committed: review them with 'git status', then commit."
-        echo "To undo one, run 'git restore --staged --worktree <file>'."
+        info "${GREEN}Removed $removed file(s).${RESET} The removals are staged but not committed."
     fi
 }
 
-
 commit=$(cd src/datalab-ansible-terraform && git describe --tags)
+previous=$(git rev-parse "HEAD:$UPSTREAM" 2>/dev/null || true)
+from=$( [ -n "$previous" ] && git -C "$UPSTREAM" describe --tags --always "$previous" 2>/dev/null || echo "an unknown version")
+if [ "$from" = "$commit" ]; then
+    step "Syncing with datalab-ansible-terraform $commit (already the synced version)"
+else
+    step "Syncing with datalab-ansible-terraform $commit (from $from)"
+fi
 
 # Files owned by the upstream template (other than this script, which is already updated).
 # Deployment-specific files (vaults, inventory, deployment-notes/) are never synced;
 # CHECKLIST.md is merged rather than overwritten, see below.
-rsync --exclude vaults --exclude inventory.yml -avr "$UPSTREAM/apply-patches.sh" "$UPSTREAM/Makefile" "$UPSTREAM/.vault-pass.sh" "$UPSTREAM/README.md" "$UPSTREAM/pyproject.toml" "$UPSTREAM/uv.lock" "$UPSTREAM/zensical.toml" "$UPSTREAM/ansible" .
+rsync --exclude vaults --exclude inventory.yml -a "$UPSTREAM/apply-patches.sh" "$UPSTREAM/Makefile" "$UPSTREAM/.vault-pass.sh" "$UPSTREAM/README.md" "$UPSTREAM/pyproject.toml" "$UPSTREAM/uv.lock" "$UPSTREAM/zensical.toml" "$UPSTREAM/ansible" .
 # docs/ is fully owned by upstream, so also remove pages that were removed upstream.
 # docs/reference is generated locally by `make docs` and is left alone.
-rsync --delete --exclude reference -avr "$UPSTREAM/docs/" docs/
+rsync --delete --exclude reference -a "$UPSTREAM/docs/" docs/
 chmod u+x ./.vault-pass.sh
 
-# Ignore built docs
+# Ignore built docs and the collections installed by the Makefile
 for pattern in "site/" "docs/reference/" ".ansible/"; do
     grep -qxF "$pattern" .gitignore 2>/dev/null || echo "$pattern" >> .gitignore
 done
@@ -197,15 +230,14 @@ done
 # Merge upstream's changes since the last sync, keeping local ticks and edits: the
 # base is the checklist at the previously synced template version, "ours" is the
 # local copy and "theirs" is the new upstream one.
-previous=$(git rev-parse "HEAD:$UPSTREAM" 2>/dev/null || true)
 if [ -n "$previous" ] && [ -f "$UPSTREAM/CHECKLIST.md" ] && [ -f CHECKLIST.md ]; then
     base=$(mktemp)
     if git -C "$UPSTREAM" show "$previous:CHECKLIST.md" > "$base" 2>/dev/null; then
         if git merge-file -L "your CHECKLIST.md" -L "checklist at last sync" -L "upstream CHECKLIST.md" \
                CHECKLIST.md "$base" "$UPSTREAM/CHECKLIST.md"; then
-            echo "Merged any new checklist items from upstream into CHECKLIST.md."
+            git diff --quiet -- CHECKLIST.md || info "Merged new checklist items from upstream into CHECKLIST.md."
         else
-            echo "CHECKLIST.md has conflicts with upstream: resolve the conflict markers before committing."
+            warn "CHECKLIST.md has conflicts with upstream: resolve the conflict markers before committing."
         fi
     fi
     rm -f "$base"
@@ -221,26 +253,54 @@ if [ -n "$previous" ]; then
         if git -C "$UPSTREAM" show "$previous:$path" 2>/dev/null | cmp -s - "$path"; then
             git rm -q --cached --ignore-unmatch -- "$path"
             rm -f -- "$path"
-            echo "Removed $path, which was deleted upstream."
+            info "Removed $path, which was deleted upstream."
         else
-            echo "Kept $path: it was deleted upstream but has local changes. Remove it if it is no longer needed."
+            warn "kept $path: it was deleted upstream but has local changes. Remove it if it is no longer needed."
         fi
     done < <(git -C "$UPSTREAM" diff --name-only --no-renames --diff-filter=D "$previous" HEAD -- ansible)
 fi
 
-git add -p ansible
-git add $(git ls-files ansible --others --exclude-standard)
+# Summarise what the sync changed, rather than listing every file it copied
+changes=$(git status --short --untracked-files=all -- ansible apply-patches.sh docs zensical.toml pyproject.toml uv.lock \
+    .gitignore Makefile README.md .vault-pass.sh CHECKLIST.md "$SCRIPT" | grep -v -e '^.. ansible/vaults/' -e '^.. ansible/inventory' || true)
+if [ -z "$changes" ]; then
+    info "No changes to copy from upstream."
+else
+    info "Changed by the sync:"
+    list_files <<< "$changes"
+fi
+
+if ! git diff --quiet -- ansible; then
+    step "Reviewing the changes to ansible/"
+    info "Stage the upstream changes; skip any that would undo local changes you want to keep."
+    git add -p ansible
+fi
+untracked=$(git ls-files ansible --others --exclude-standard)
+[ -z "$untracked" ] || git add -- $untracked
 git add src/datalab-ansible-terraform apply-patches.sh docs zensical.toml pyproject.toml uv.lock .gitignore
+
+step "Committing"
 # Nothing is staged when already in sync, which should still go on to the cleanup below
 if git diff --cached --quiet; then
-    echo "Nothing to commit: already in sync with $commit."
+    info "Nothing to commit: already in sync with $commit."
 else
-    git commit -m "Sync with upstream definitions from datalab-ansible-terraform $commit"
+    git commit --quiet -m "Sync with upstream definitions from datalab-ansible-terraform $commit"
+    info "${GREEN}$(git log -1 --format='%h %s')${RESET}"
 fi
 
 # Offer to remove files that upstream does not have, e.g., requirements.* now that there is a
 # uv.lock. Removals are staged on top of the sync commit, for review.
-echo
 clean_files
-echo
-echo "Review and commit any remaining changes to CHECKLIST.md, Makefile, README.md and .vault-pass.sh separately."
+
+step "Done"
+left=$(git status --short -- CHECKLIST.md Makefile README.md .vault-pass.sh || true)
+if [ -n "$left" ]; then
+    info "Review and commit these separately, as they may have local changes:"
+    list_files <<< "$left"
+fi
+if ! git diff --cached --quiet; then
+    info "Staged but not committed (see 'git status'):"
+    git diff --cached --name-status | list_files
+    info "To undo a removal, run 'git restore --staged --worktree <file>'."
+fi
+info "The Ansible environment updates itself on the next 'make' (or run 'make install-ansible')."

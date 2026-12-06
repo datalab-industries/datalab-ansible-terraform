@@ -270,10 +270,17 @@ else
     list_files <<< "$changes"
 fi
 
-if ! git diff --quiet -- ansible; then
-    step "Reviewing the changes to ansible/"
+# Upstream-owned files that a deployment may have changed locally, so each change is reviewed
+# before it is staged. This script is included in case an older copy updated it without
+# committing (e.g., one that failed partway through), or some of its changes were skipped.
+review=()
+for path in ansible Makefile "$SCRIPT"; do
+    git diff --quiet -- "$path" || review+=("$path")
+done
+if [ ${#review[@]} -gt 0 ]; then
+    step "Reviewing the changes to $(printf '%s, ' "${review[@]/#ansible/ansible/}" | sed 's/, $//')"
     info "Stage the upstream changes; skip any that would undo local changes you want to keep."
-    git add -p ansible
+    git add -p -- "${review[@]}"
 fi
 untracked=$(git ls-files ansible --others --exclude-standard)
 [ -z "$untracked" ] || git add -- $untracked
@@ -293,9 +300,9 @@ fi
 clean_files
 
 step "Done"
-left=$(git status --short -- CHECKLIST.md Makefile README.md .vault-pass.sh || true)
+left=$(git status --short -- CHECKLIST.md README.md .vault-pass.sh Makefile ansible "$SCRIPT" || true)
 if [ -n "$left" ]; then
-    info "Review and commit these separately, as they may have local changes:"
+    info "Not committed, to review separately:"
     list_files <<< "$left"
 fi
 if ! git diff --cached --quiet; then

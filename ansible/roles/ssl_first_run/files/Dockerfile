@@ -1,4 +1,4 @@
-FROM nginx:1.31.10
+FROM nginx:1.31.11
 
 WORKDIR /app
 

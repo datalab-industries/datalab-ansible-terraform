@@ -38,7 +38,7 @@ make list
 To run only the tasks with a given tag, pass the tag to `make`, e.g.:
 
 ```shell
-make deploy       # rebuild and relaunch datalab
+make deploy       # rebuild and relaunch datalab and nginx
 make maintenance  # update system packages and renew nginx/SSL
 make borg         # configure Borg backups
 make monitoring   # configure Prometheus monitoring

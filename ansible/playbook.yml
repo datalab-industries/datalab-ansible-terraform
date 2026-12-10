@@ -119,7 +119,7 @@
       tags: [setup, extras]
     - role: nginx
       name: Launch nginx container with autorenewing certbot
-      tags: [setup, nginx, maintenance, ssl]
+      tags: [setup, deploy, nginx, maintenance, ssl]
       when: manage_nginx
     - role: borg
       name: Configure borg(matic) and remote backups

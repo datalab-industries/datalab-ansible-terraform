@@ -78,27 +78,51 @@
       loop_control:
         loop_var: local_image
 
-    # Run in the foreground so failures surface; borgmatic skips creation and
-    # says so if the repository already exists. The image's init entrypoint is
-    # bypassed, as it starts crond and exits 143 when that is killed on shutdown
-    - name: Create borg repository if it does not exist
+    # Both containers run in the foreground so failures surface. The image's init
+    # entrypoint is bypassed, as it starts crond and exits 143 when that is
+    # killed on shutdown
+    - name: Check the borg repository, creating it if needed
       become: "{{ docker_become }}"
       become_user: "{{ docker_user }}"
-      community.docker.docker_container:
-        image: datalab-borgmatic
-        name: datalab-borgmatic-init
-        hostname: "{{ borg_container_hostname }}"
-        env:
+      vars:
+        borg_check_env:
           BORG_HOST_ID: "{{ borg_container_hostname }}"
-        volumes:
+        borg_check_volumes:
           - "{{ borg_config_dir }}/config.yaml:/etc/borgmatic.d/config.yaml:ro"
           - "{{ borg_config_dir }}/.ssh:/root/.ssh:ro"
-        entrypoint: [borgmatic]
-        command: repo-create --encryption repokey -v 1
-        detach: false
-        cleanup: true
-      register: borg_repo_create
-      changed_when: "'Repository already exists' not in (borg_repo_create.container.Output | default(''))"
+          - "{{ borg_cache_dir }}:/root/.cache/borg"
+      block:
+        # Listing archives only reads the repository's manifest, whereas
+        # repo-create runs `borg info`, which first syncs the local cache with
+        # every archive and can take many minutes
+        - name: Check that the latest borg archive can be listed
+          community.docker.docker_container:
+            image: datalab-borgmatic
+            name: datalab-borgmatic-init
+            hostname: "{{ borg_container_hostname }}"
+            env: "{{ borg_check_env }}"
+            volumes: "{{ borg_check_volumes }}"
+            entrypoint: [borgmatic]
+            command: repo-list --last 1
+            detach: false
+            cleanup: true
+          changed_when: false
+      rescue:
+        # Expected for a new deployment. If the repository exists but could not be
+        # read (e.g., a connection or passphrase problem), this fails as well
+        - name: Create borg repository if it does not exist
+          community.docker.docker_container:
+            image: datalab-borgmatic
+            name: datalab-borgmatic-init
+            hostname: "{{ borg_container_hostname }}"
+            env: "{{ borg_check_env }}"
+            volumes: "{{ borg_check_volumes }}"
+            entrypoint: [borgmatic]
+            command: repo-create --encryption repokey -v 1
+            detach: false
+            cleanup: true
+          register: borg_repo_create
+          changed_when: "'Repository already exists' not in (borg_repo_create.container.Output | default(''))"
 
     - name: Remove borgmatic cron job from ansible user crontab
       when: docker_become

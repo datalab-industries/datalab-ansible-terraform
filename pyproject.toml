@@ -3,7 +3,7 @@ name = "datalab-ansible"
 version = "0"
 requires-python = ">=3.13"
 dependencies = [
-    "ansible-core ~= 2.20.0",
+    "ansible-core~=2.22.1",
 ]
 
 [dependency-groups]

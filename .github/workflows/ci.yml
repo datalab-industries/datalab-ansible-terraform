@@ -18,21 +18,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.2.0
 
+      # --locked fails if uv.lock is out of date with pyproject.toml
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: uv sync --locked
 
       - name: Install Ansible collections
-        run: ansible-galaxy install -r ansible/requirements.yml
+        run: make install-ansible
 
       - name: Run pre-commit
-        run: pre-commit run --all-files --show-diff-on-failure
+        run: uv run pre-commit run --all-files --show-diff-on-failure
 
       - name: Syntax-check playbook
-        run: ansible-playbook --syntax-check -i localhost, ansible/playbook.yml
+        env:
+          ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
+        run: uv run ansible-playbook --syntax-check -i localhost, ansible/playbook.yml

@@ -1,4 +1,6 @@
 version: 2
+# No gitsubmodule entry: Dependabot would open a pull request for every commit rather than
+# every release, so the submodules are updated with dlmeta and sync-ansible-upstream.sh instead.
 updates:
 - package-ecosystem: docker
   directories: ["./ansible/roles/nginx/files/", "./ansible/roles/ssl_first_run/files/", "./ansible/images/*"]
@@ -14,16 +16,18 @@ updates:
   cooldown:
     default-days: 3
     exclude: ["nginx"]
-- package-ecosystem: "github-actions"
+- package-ecosystem: "uv"
   directory: "/"
   schedule:
-    interval: "daily"
-    time: "05:31"
+    interval: "weekly"
   target-branch: main
   labels:
     - dependency_updates
-- package-ecosystem: "gitsubmodule"
-  directory: "."
+  groups:
+    python:
+      patterns: ["*"]
+- package-ecosystem: "github-actions"
+  directory: "/"
   schedule:
     interval: "daily"
     time: "05:31"

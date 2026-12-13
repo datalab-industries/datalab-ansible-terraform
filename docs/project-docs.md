@@ -46,7 +46,7 @@ The sync script merges new upstream items in without discarding local edits (see
 ## Building these docs
 
 This site is built with [zensical](https://zensical.org).
-It is not part of `requirements.txt`: the `Makefile` runs a pinned version with `uvx`, so the docs cannot affect the Ansible install.
+It is not part of `pyproject.toml`: the `Makefile` runs a pinned version with `uvx`, so the docs cannot affect the Ansible install.
 
 ```shell
 make docs         # serve with live reload

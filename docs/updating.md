@@ -54,7 +54,15 @@ The error says whether the server is registered; if it is not, the server admini
 ## Syncing with the upstream template
 
 The playbooks come from this template repository, included as the `src/datalab-ansible-terraform` submodule.
-To update them, check out the new version of the submodule and run the sync script:
+To update them to the latest release, run the sync script:
+
+```shell
+./sync-ansible-upstream.sh
+```
+
+The script first checks for a newer release of the template, and offers to check it out in the submodule.
+This matters most in a new deployment made from the template, whose submodule starts at whatever version the template had pinned.
+To sync a specific version instead, check it out in the submodule first and answer `n`:
 
 ```shell
 cd src/datalab-ansible-terraform
@@ -64,13 +72,61 @@ cd ../..
 ./sync-ansible-upstream.sh
 ```
 
-The script copies the upstream playbooks, `Makefile`, `README.md`, `requirements.*`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
-It asks for each change to the `ansible` directory to be reviewed before staging it, which matters most when the playbooks have local changes.
-It then commits the playbooks, `apply-patches.sh`, `docs/`, `zensical.toml` and the submodule update, so the history records exactly which version of the playbooks is running.
-Changes to the other copied files are left uncommitted for review.
+The script then updates itself, and asks which of its own changes to stage.
+It does not commit them at this point, and carries on as the new version even if they are declined.
+Any that were staged are included in the commit at the end of the sync.
+
+It then copies the upstream playbooks, `Makefile`, `README.md`, `pyproject.toml`, `uv.lock`, `.vault-pass.sh`, `apply-patches.sh`, `docs/` and `zensical.toml` into the deployment repository.
+It asks for each change to the `ansible` directory, the `Makefile` and the script itself to be reviewed before staging it, which matters most when they have local changes.
+It then commits them with `apply-patches.sh`, `docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock` and the submodule update, so the history records exactly which version of the playbooks is running.
+Changes to `README.md`, `.vault-pass.sh` and `CHECKLIST.md` are left uncommitted for review.
+
+!!! note
+    Copies of the script from before it could update itself stop partway through a sync to a newer template, as they try to copy `requirements.*`, which upstream no longer has.
+    For the first sync after updating to this version, run the submodule's copy instead (as `dlmeta sync` does):
+    ```shell
+    bash src/datalab-ansible-terraform/sync-ansible-upstream.sh
+    ```
 Files that upstream has deleted from `ansible/` are removed too, unless they have local changes, in which case the script keeps them and says so.
 
 The script never touches the vaults, the inventory or `deployment-notes/`, and does not copy `tools/` (see [Managing multiple deployments](dlmeta.md)).
+
+Finally, it lists the tracked files that upstream does not have, such as `requirements.*` from before the switch to `uv.lock`, and those that are only for upstream's use, such as its GitHub workflows, and asks about removing each one (see [Removing leftover files](#removing-leftover-files)).
+To see which deployments are behind the latest releases, and sync several at once, use [`dlmeta`](dlmeta.md).
+
+## Updating the Ansible environment
+
+The Python packages that run the playbooks, including Ansible itself, are pinned in `uv.lock`, and the Ansible collections in `ansible/requirements.yml`.
+Upstream updates them (with Dependabot for `uv.lock`), and a sync brings the new versions into the deployment.
+
+Nothing else needs to be done after a sync:
+
+- every `uv run`, which the `Makefile` uses for every command, first brings `.venv` in line with `uv.lock`,
+- `make` reinstalls the collections in `.ansible/collections` whenever `ansible/requirements.yml` has changed.
+
+`make install-ansible` does both straight away.
+
+## Removing leftover files
+
+A sync copies upstream's files, but only removes those that upstream has deleted from `ansible/` and `docs/`.
+So at the end of each sync, after the commit, the script lists the other files that may be left over:
+
+- every tracked file that upstream does not have, saying which ones upstream has deleted, e.g., `requirements.*` from before the switch to `uv.lock`, old CI workflows or roles left behind by earlier syncs,
+- files under `.github/`, which upstream has only for its own use (its CI workflows, Dependabot config and code owners), but which deployments made from the template start with. Without the Dependabot config, a deployment no longer gets a pull request for every commit to the submodules. The list of such paths is `UPSTREAM_ONLY` at the top of the script.
+
+Files that upstream has never had were probably added by the deployment, such as its own roles or CI workflows, so check them before removing them.
+
+The script asks about each file in turn: `y` removes it, `n` or Enter keeps it, and `s` skips the rest.
+Removals are staged but not committed, so they can be reviewed first.
+Commit (or unstage) them before the next sync, which stops if anything is already staged, as it would otherwise include it in its own commit.
+Files with uncommitted changes are kept.
+To clean up without updating, run the sync again: it commits nothing if the deployment is already in sync, then asks about the files.
+
+Only files tracked by git are listed, and never those that belong to the deployment:
+
+- `src/`, including plugins, patches and `src/public/custom`,
+- inventories (`ansible/inventory*`), `ansible/vaults/`, `ansible/group_vars/` and `ansible/host_vars/`,
+- `deployment-notes/` and `terraform/`.
 
 ## Keeping the checklist up to date
 

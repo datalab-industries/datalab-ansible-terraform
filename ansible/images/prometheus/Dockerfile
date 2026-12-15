@@ -1,1 +1,1 @@
-FROM prom/prometheus:v3.16.0
+FROM prom/prometheus:v3.17.0

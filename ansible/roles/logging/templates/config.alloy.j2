@@ -1,0 +1,172 @@
+// {{ ansible_managed }}
+//
+// Ships the logs of the datalab API and NGINX containers to Loki.
+// Labels are kept few on purpose: query any other field with `| json`.
+
+logging {
+	level  = "warn"
+	format = "logfmt"
+}
+
+// Every container on the host's Docker daemon, mounted into this container
+discovery.docker "containers" {
+	// A short refresh so containers that crash within seconds are still picked up
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+}
+
+// Keep only the API (compose project datalab, service api) and NGINX
+discovery.relabel "datalab" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project", "__meta_docker_container_label_com_docker_compose_service"]
+		separator     = ";"
+		regex         = "datalab;api"
+		target_label  = "service"
+		replacement   = "api"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/datalab-nginx"
+		target_label  = "service"
+		replacement   = "nginx"
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex         = "api|nginx"
+		action        = "keep"
+	}
+}
+
+// Docker keeps stdout and stderr apart, and Alloy reads them side by side, so
+// their lines can arrive out of order. Label each line with its output, so the
+// multiline stage below never joins lines from the two. Removed before sending.
+loki.relabel "log_stream" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		target_label  = "log_stream"
+	}
+}
+
+loki.source.docker "containers" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.relabel.datalab.output
+	relabel_rules = loki.relabel.log_stream.rules
+	forward_to    = [loki.process.datalab.receiver]
+}
+
+loki.process "datalab" {
+	forward_to = [loki.write.loki.receiver]
+
+	// API lines are JSON when the API runs with LOG_FORMAT=json. Older datalab
+	// versions, and output before logging is set up, write plain text: those
+	// lines fail to parse, get no level or kind label, and are kept as they are.
+	stage.match {
+		selector = "{service=\"api\"}"
+
+		// A crash before logging is set up (e.g., in create_app under gunicorn
+		// --preload) prints a plain Python traceback, one line at a time. Join
+		// it into one entry. A new entry starts at a JSON line, at a line that
+		// starts with neither a letter nor a space (e.g., gunicorn's "[...]",
+		// a warning's "/path/file.py:1: UserWarning"), or at "Traceback ...".
+		// Indented and blank lines, and lines that start with a letter (the
+		// final "SomeError: message" line, "During handling of the above
+		// exception ..."), are added to the entry before them, from the same
+		// output (stdout or stderr). A chained traceback becomes one entry for
+		// each "Traceback" in it. An entry is sent at the latest max_wait_time
+		// after its last line.
+		stage.multiline {
+			firstline     = "^(\\{|[^\\sA-Za-z_]|Traceback \\(most recent call last\\):)"
+			max_wait_time = "1s"
+			max_lines     = 500
+		}
+
+		stage.json {
+			expressions = {
+				level      = "",
+				kind       = "",
+				request_id = "",
+				path       = "",
+				status     = "",
+			}
+		}
+
+		stage.labels {
+			values = {
+				level = "",
+				kind  = "",
+			}
+		}
+	}
+
+	// NGINX access lines are JSON (log_format datalab_json). Its error log is
+	// plain text on stderr, and is kept as it is.
+	stage.match {
+		selector = "{service=\"nginx\"}"
+
+		// Error log lines include the request line, the upstream URL and the
+		// referrer with their query strings, which can contain tokens (e.g.,
+		// "?at=..."). Keep the path and replace the query string with REDACTED.
+		stage.replace {
+			expression = "(?:request: \"[A-Z]+ [^?\" ]*|upstream: \"[^?\"]*|referrer: \"[^?\"]*)\\?([^\" ]*)"
+			replace    = "REDACTED"
+		}
+
+		stage.json {
+			expressions = {
+				request_id = "",
+				path       = "",
+				status     = "",
+			}
+		}
+	}
+
+	stage.label_drop {
+		values = ["log_stream"]
+	}
+
+	// Lets a request be found across services without making it a label
+	stage.structured_metadata {
+		values = {
+			request_id = "",
+		}
+	}
+
+	// Backstop: the API and NGINX already skip successful healthchecks
+	stage.drop {
+		source              = "path,status"
+		separator           = ";"
+		expression          = "^[^;]*/healthcheck/[^;]*;2[0-9][0-9]$"
+		drop_counter_reason = "healthcheck"
+	}
+
+	// The same for plain text access lines from older datalab versions, which
+	// look like "GET /healthcheck/is_ready" 200 in 1.2ms
+	stage.drop {
+		expression          = "\"[A-Z]+ [^\" ]*/healthcheck/[^\" ]*\" 2[0-9][0-9] in "
+		drop_counter_reason = "healthcheck"
+	}
+}
+
+loki.write "loki" {
+	endpoint {
+		url = {{ loki_push_url | to_json }}
+
+		basic_auth {
+			username = {{ loki_user | to_json }}
+			password = {{ loki_password | to_json }}
+		}
+	}
+
+	// The same values as the Prometheus external labels
+	external_labels = {
+		datalab     = {{ (datalab_prefix | default(app_url)) | to_json }},
+		instance    = {{ app_url | to_json }},
+		environment = "production",
+	}
+}

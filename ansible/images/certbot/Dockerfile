@@ -1,1 +1,1 @@
-FROM certbot/certbot:v5.11.0
+FROM certbot/certbot:v5.12.1

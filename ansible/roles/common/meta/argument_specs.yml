@@ -277,6 +277,30 @@ argument_specs:
         required: false
         description: Port for Prometheus. Change it if the host already runs its own.
 
+      # Logging
+      loki_push_url:
+        type: str
+        required: false
+        description:
+          - Push endpoint of the Loki server that collects the logs, e.g.
+            https://grafana.datalab.industries/loki/api/v1/push.
+          - When set, Grafana Alloy ships the logs of the API and NGINX containers there, and the API logs in JSON.
+            When unset, logs stay on the host and any Alloy container is removed.
+      loki_user:
+        type: str
+        required: false
+        description: Username for the Loki push endpoint. Defaults to prometheus_user.
+      loki_password:
+        type: str
+        required: false
+        description: Password for the Loki push endpoint. Defaults to prometheus_password.
+      logging_alloy_port:
+        type: int
+        required: false
+        description:
+          - Port of the Alloy UI and readiness check, bound to 127.0.0.1.
+          - Change it if the host already uses it.
+
       # Emails for failed cron jobs
       cron_mailto:
         type: str

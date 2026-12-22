@@ -1,1 +1,1 @@
-FROM ghcr.io/borgmatic-collective/borgmatic:2.2.2
+FROM ghcr.io/borgmatic-collective/borgmatic:2.2.3

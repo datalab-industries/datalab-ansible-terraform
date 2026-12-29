@@ -87,12 +87,30 @@ Changes to `README.md`, `.vault-pass.sh` and `CHECKLIST.md` are left uncommitted
     ```shell
     bash src/datalab-ansible-terraform/sync-ansible-upstream.sh
     ```
+
 Files that upstream has deleted from `ansible/` are removed too, unless they have local changes, in which case the script keeps them and says so.
 
 The script never touches the vaults, the inventory or `deployment-notes/`, and does not copy `tools/` (see [Managing multiple deployments](dlmeta.md)).
 
 Finally, it lists the tracked files that upstream does not have, such as `requirements.*` from before the switch to `uv.lock`, and those that are only for upstream's use, such as its GitHub workflows, and asks about removing each one (see [Removing leftover files](#removing-leftover-files)).
 To see which deployments are behind the latest releases, and sync several at once, use [`dlmeta`](dlmeta.md).
+
+### Accepting all upstream changes
+
+To take every upstream change without reviewing each one:
+
+```shell
+./sync-ansible-upstream.sh --accept-changes
+```
+
+This suits deployments that keep no local changes to the playbooks.
+Upstream's version replaces every synced file, including `README.md` and `.vault-pass.sh`, and all of them are committed.
+Local changes that were already committed are overwritten; the script lists the files affected, and the old versions stay in the git history.
+
+- The script stops only if a file it would overwrite or commit has unstaged changes, or is untracked. Other files do not matter, and are left out of the commits.
+- Staged changes to synced files are first committed on their own, so that they can be restored. Other staged changes stay staged.
+- `CHECKLIST.md` is still merged. It is committed too, unless there are conflicts to resolve.
+- No file is deleted without asking, including those that upstream has deleted from `ansible/` and `docs/` (see [Removing leftover files](#removing-leftover-files)).
 
 ## Updating the Ansible environment
 
@@ -117,8 +135,8 @@ So at the end of each sync, after the commit, the script lists the other files t
 Files that upstream has never had were probably added by the deployment, such as its own roles or CI workflows, so check them before removing them.
 
 The script asks about each file in turn: `y` removes it, `n` or Enter keeps it, and `s` skips the rest.
-Removals are staged but not committed, so they can be reviewed first.
-Commit (or unstage) them before the next sync, which stops if anything is already staged, as it would otherwise include it in its own commit.
+Removals are then committed on their own, after the sync, with a message that lists them.
+To restore a file, run `git checkout HEAD~1 -- <file>`.
 Files with uncommitted changes are kept.
 To clean up without updating, run the sync again: it commits nothing if the deployment is already in sync, then asks about the files.
 

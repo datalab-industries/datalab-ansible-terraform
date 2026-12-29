@@ -116,6 +116,7 @@ There is no automatic rollback.
 dlmeta sync -n               # show the plan, warning about any datalab version outside the new release's supported versions
 dlmeta sync --only 'demo-*'  # the newest release
 dlmeta sync --to v0.10.2     # a specific tag, branch or commit (or --nightly for the latest commit on main)
+dlmeta sync --accept-changes # take all upstream changes, only asking about deleting files
 dlmeta deploy                # then deploy, which also picks up deployments whose ansible/ has changed since their last deploy
 ```
 
@@ -129,7 +130,10 @@ A deployment is skipped, and flagged in red, if its repo:
 - is not on a branch,
 - or fails any of the checks listed above for `dlmeta deploy`.
 
-The script leaves some changes uncommitted: the other copied files, such as `Makefile` and `README.md`, and any declined hunks.
+With `--accept-changes`, only unstaged changes to files that the script overwrites block a deployment, not staged ones or other untracked files (see [Accepting all upstream changes](updating.md#accepting-all-upstream-changes)).
+It needs a release of the template whose sync script has this option.
+
+Without it, the script leaves some changes uncommitted: the other copied files, such as `Makefile` and `README.md`, and any declined hunks.
 It asks about those a second time, and the upstream version then stays in the working tree, where it would be deployed.
 The submodule update is committed even if every hunk is declined.
 `dlmeta sync` lists what was left uncommitted, and does not sync that deployment again until it has been committed or restored with `git restore`.

@@ -66,7 +66,7 @@
         src: config.yaml.j2
         dest: "{{ borg_config_dir }}/config.yaml"
         mode: "0600"
-        owner: "{{ omit if docker_rootless else ansible_ssh_user }}"
+        owner: "{{ omit if docker_rootless else ansible_user }}"
 
     # Tags are applied so the included tasks run whenever this role does
     - name: Build borgmatic image

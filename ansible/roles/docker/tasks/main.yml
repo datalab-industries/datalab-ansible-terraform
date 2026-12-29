@@ -114,10 +114,10 @@
         mode: "0644"
       notify: Restart Docker
 
-    - name: Add user '{{ ansible_ssh_user }}' to docker group
+    - name: Add user '{{ ansible_user }}' to docker group
       become: true
       ansible.builtin.user:
-        name: "{{ ansible_ssh_user }}"
+        name: "{{ ansible_user }}"
         groups: docker
         append: true
         state: present

@@ -11,6 +11,7 @@
   dlmeta run          run a command in several deployments, e.g. `dlmeta run -- make maintenance`
   dlmeta deploy       update their datalab submodules (without committing) and run `make deploy`
   dlmeta sync         update their ansible-terraform submodules and run the interactive sync script in each
+                      (--accept-changes to only be asked about deleting files)
   dlmeta discover     read each repo's api_url from its encrypted inventory (needs rbw)
   dlmeta probe        query each deployment's public /info endpoint for its live version
 
@@ -77,9 +78,10 @@ RUN_JOBS = 8
 NIGHTLY_REF = "origin/main"
 # What `dlmeta sync` runs in a deployment, and everything that the script overwrites
 SYNC_SCRIPT = "sync-ansible-upstream.sh"
+SYNC_ACCEPT = "--accept-changes"
 SYNC_PATHS = (
     "ansible", "Makefile", ".vault-pass.sh", "README.md", "pyproject.toml", "uv.lock", SYNC_SCRIPT,
-    "docs", "zensical.toml", "CHECKLIST.md", ".gitignore",
+    "docs", "zensical.toml", "apply-patches.sh", "CHECKLIST.md", ".gitignore",
 )
 # Where the "Supported versions" table lives in a release of the rules, newest layout first
 SUPPORTED_VERSIONS_FILES = ("docs/index.md", "README.md")
@@ -243,7 +245,7 @@ def local_state(repo: Path) -> dict:
 def bump(repo: Path, ref: str) -> str:
     """Check out `ref` in the repo's datalab submodule, fetching tags first."""
     submodule = repo / "src" / "datalab"
-    fetch = subprocess.run(["git", "-C", str(submodule), "fetch", "--tags", "--quiet", "origin"],
+    fetch = subprocess.run(["git", "-C", str(submodule), "fetch", "--tags", "--force", "--quiet", "origin"],
                            capture_output=True, text=True, timeout=120)
     checkout = subprocess.run(["git", "-C", str(submodule), "checkout", "--quiet", ref],
                               capture_output=True, text=True, timeout=60)
@@ -981,8 +983,9 @@ def _plan_update(repo: Path, to: str, deployed: str | None, kind: str = "datalab
         return {"blocked": f"could not read {path}: {head}"}
     current = _git(submodule, "describe", "--tags", "--match", "v*") or head[:8]
     # A failure here must not fall back on local tags: "latest" would silently be out of date.
-    # Not --quiet, which also hides why a ref was rejected, e.g., because a tag moved upstream.
-    ok, why = _git_try(submodule, "fetch", "--tags", "origin")
+    # --force, as fetching otherwise fails if a tag has moved upstream. Not --quiet, which also hides
+    # why a ref was rejected.
+    ok, why = _git_try(submodule, "fetch", "--force", "--tags", "origin")
     if not ok:
         return {"blocked": f"could not fetch: {why}", "current": current}
 
@@ -1104,7 +1107,20 @@ def _supported_datalab_warning(repo: Path, commit: str, name: str) -> str | None
     return f"its supported versions list datalab {', '.join(shown for _, shown in supported)}, this is on {datalab}"
 
 
-def _plan_sync(repo: Path, to: str) -> dict:
+def _unstaged_synced_files(repo: Path, commit: str) -> list[str] | None:
+    """Files with unstaged changes (or untracked) that syncing with `commit` would overwrite, or None if
+    git failed. The script checks this too, but only once the submodule has been updated."""
+    ok, upstream = _git_try(repo / SOURCES["rules"][1], "ls-tree", "-r", "-z", "--name-only", commit, "--", *SYNC_PATHS)
+    ok2, changed = _git_try(repo, "diff", "--name-only", "-z", "--", *SYNC_PATHS)
+    ok3, untracked = _git_try(repo, "ls-files", "--others", "-z", "--", *SYNC_PATHS)
+    if not (ok and ok2 and ok3):
+        return None
+    synced = {p for p in upstream.split("\0") if p and "vaults" not in Path(p).parts and Path(p).name != "inventory.yml"}
+    synced |= {"CHECKLIST.md", ".gitignore"}
+    return sorted(synced & {*changed.split("\0"), *untracked.split("\0")})
+
+
+def _plan_sync(repo: Path, to: str, accept: bool = False) -> dict:
     """As _plan_update, for the rules submodule, also refusing whatever the script would make a mess of."""
     plan = _plan_update(repo, to, None, "rules")
     if "blocked" in plan:
@@ -1115,17 +1131,27 @@ def _plan_sync(repo: Path, to: str) -> dict:
         return {**blocked, "blocked": "not on a branch, so there is nowhere to commit the sync"}
     if not _git_try(repo / path, "cat-file", "-e", f"{plan['commit']}:{SYNC_SCRIPT}")[0]:
         return {**blocked, "blocked": f"{plan['target']} has no {SYNC_SCRIPT}"}
-    # The script commits everything already staged, overwrites these paths, and adds anything
-    # untracked under ansible/ (which could be a decrypted vault)
-    ok, staged = _git_try(repo, "diff", "--cached", "--name-only")
-    ok2, dirty = _git_try(repo, "status", "--porcelain", "--", *SYNC_PATHS)
-    if not (ok and ok2):
-        return {**blocked, "blocked": "could not read the state of the repo"}
-    if staged:
-        return {**blocked, "blocked": f"{len(staged.splitlines())} staged change(s) would be committed, e.g., {staged.splitlines()[0]}"}
-    if dirty:
-        return {**blocked, "blocked": f"{len(dirty.splitlines())} uncommitted change(s) would be overwritten or committed, "
-                                      f"e.g., {_porcelain_paths(dirty)[0]}"}
+    if accept:
+        if SYNC_ACCEPT not in (_git(repo / path, "show", f"{plan['commit']}:{SYNC_SCRIPT}") or ""):
+            return {**blocked, "blocked": f"the {SYNC_SCRIPT} of {plan['target']} does not support {SYNC_ACCEPT}"}
+        unstaged = _unstaged_synced_files(repo, plan["commit"])
+        if unstaged is None:
+            return {**blocked, "blocked": "could not read the state of the repo"}
+        if unstaged:
+            return {**blocked, "blocked": f"{len(unstaged)} file(s) with unstaged changes would be overwritten or committed, "
+                                          f"e.g., {unstaged[0]}"}
+    else:
+        # The script commits everything already staged, overwrites these paths, and adds anything
+        # untracked under ansible/ (which could be a decrypted vault)
+        ok, staged = _git_try(repo, "diff", "--cached", "--name-only")
+        ok2, dirty = _git_try(repo, "status", "--porcelain", "--", *SYNC_PATHS)
+        if not (ok and ok2):
+            return {**blocked, "blocked": "could not read the state of the repo"}
+        if staged:
+            return {**blocked, "blocked": f"{len(staged.splitlines())} staged change(s) would be committed, e.g., {staged.splitlines()[0]}"}
+        if dirty:
+            return {**blocked, "blocked": f"{len(dirty.splitlines())} uncommitted change(s) would be overwritten or committed, "
+                                          f"e.g., {_porcelain_paths(dirty)[0]}"}
     warnings = list(filter(None, (plan.get("warning"), _supported_datalab_warning(repo, plan["commit"], plan["target"]))))
     plan["warning"] = "; ".join(warnings)
     if plan["commit"] == _git(repo / path, "rev-parse", "HEAD") and not _git(repo, "status", "--porcelain", "--", path):
@@ -1146,7 +1172,7 @@ def cmd_sync(args) -> None:
     path = SOURCES["rules"][1]
     print(f"Fetching {len(repos)} {path} submodule(s)…", flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=RUN_JOBS) as pool:
-        plans = dict(zip((r.name for r in repos), pool.map(lambda r: _plan_sync(r, args.to), repos)))
+        plans = dict(zip((r.name for r in repos), pool.map(lambda r: _plan_sync(r, args.to, args.accept_changes), repos)))
 
     targets, blocked = [], {}
     for repo in repos:
@@ -1165,8 +1191,9 @@ def cmd_sync(args) -> None:
     if args.dry_run or not targets:
         sys.exit(1 if blocked else 0)
     if not sys.stdin.isatty():
-        sys.exit("dlmeta: syncing asks which changes to commit, so it needs a terminal")
-    if input(f"Sync {len(targets)} deployment(s), reviewing each one's changes in turn? [y/N] ").strip().lower() != "y":
+        sys.exit("dlmeta: syncing asks which changes to commit or files to delete, so it needs a terminal")
+    how = "accepting all upstream changes but asking about deletions" if args.accept_changes else "reviewing each one's changes in turn"
+    if input(f"Sync {len(targets)} deployment(s), {how}? [y/N] ").strip().lower() != "y":
         sys.exit(1 if blocked else 0)
 
     results: dict[str, str] = {}
@@ -1182,7 +1209,7 @@ def cmd_sync(args) -> None:
             before = _git(repo, "rev-parse", "HEAD")
             # Its upstream copy, as the deployment's own may be old, and is overwritten while running
             # The version was chosen above, so the script should not offer the latest release
-            code = subprocess.run(["bash", str(repo / path / SYNC_SCRIPT)], cwd=repo,
+            code = subprocess.run(["bash", str(repo / path / SYNC_SCRIPT), *([SYNC_ACCEPT] if args.accept_changes else [])], cwd=repo,
                                   env={**_repo_env(), "SYNC_SKIP_RELEASE_CHECK": "1"}).returncode
             results[repo.name] = "committed" if _git(repo, "rev-parse", "HEAD") != before else "nothing committed"
             if code != 0:
@@ -1632,6 +1659,9 @@ def main() -> None:
     deploy.add_argument("--yes", "-y", action="store_true", help="don't ask for confirmation")
     deploy.set_defaults(func=cmd_deploy)
     sync.add_argument("--dry-run", "-n", action="store_true", help="fetch and show what would happen")
+    sync.add_argument(SYNC_ACCEPT, action="store_true",
+                      help="commit upstream's version of every synced file without reviewing each change, overwriting committed "
+                           "local changes; only blocked by unstaged changes to those files, and still asks before deleting any")
     sync.set_defaults(func=cmd_sync)
     run.add_argument("--rerun-after", type=_duration, metavar="DURATION",
                      help="skip deployments where these make targets succeeded more recently than this, e.g. 12h, 1d, 1w, "

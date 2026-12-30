@@ -10,7 +10,6 @@
       # Managed by datalab-ansible-terraform; do not edit by hand.
       PasswordAuthentication no
       KbdInteractiveAuthentication no
-      ChallengeResponseAuthentication no
       PubkeyAuthentication yes
       PermitRootLogin {{ sshd_permit_root_login }}
   notify: Restart sshd

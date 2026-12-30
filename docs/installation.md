@@ -9,7 +9,7 @@ title: Installation
 The server must:
 
 - be reachable over SSH, using the local SSH config,
-- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 24.04.
+- run one of the [supported distributions](#supported-distributions), e.g., Ubuntu 26.04.
 
 The local machine (the Ansible control node) needs a Unix-like OS (Linux, WSL or macOS) with `git`, `bash`, `make` and `sed`.
 
@@ -17,7 +17,7 @@ The [Ansible documentation](https://docs.ansible.com/ansible/latest/getting_star
 
 ## Supported distributions
 
-The playbooks are tested on Ubuntu 22.04 and 24.04, and on Red Hat Enterprise Linux 9.7.
+The playbooks are tested on Ubuntu 22.04, 24.04 and 26.04, and on Red Hat Enterprise Linux 9.7.
 Other Debian-based distributions that use `apt` and `systemd` should work with minor changes.
 
 *datalab* itself runs in containers, so it can run on any distribution where Docker is installed separately (see [Rootless Docker and managed hosts](managed-hosts.md)).
@@ -41,11 +41,14 @@ make quickstart
 It is equivalent to:
 
 ```shell
-uv venv --python=3.13
-uv pip install -r requirements.txt
-uv run ansible-galaxy collection install -r ansible/requirements.yml
+uv sync
+ANSIBLE_COLLECTIONS_PATH=.ansible/collections uv run ansible-galaxy collection install -r ansible/requirements.yml
 cp ansible/inventory.example.yml ansible/inventory.yml
 ```
+
+The Python packages, including Ansible itself, are pinned in `uv.lock`, and the collections in `ansible/requirements.yml`.
+The collections are installed in `.ansible/collections` in the repository rather than in `~/.ansible`, so that deployments on different versions of the template do not share them.
+Both stay up to date by themselves (see [Updating the Ansible environment](updating.md#updating-the-ansible-environment)).
 
 It is safe to run again, as an existing inventory is never overwritten.
 `make install-ansible` only does the install, without touching the inventory.

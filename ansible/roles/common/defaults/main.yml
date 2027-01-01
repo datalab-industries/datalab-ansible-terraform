@@ -171,10 +171,6 @@ monitoring_prometheus_port: 9090
 loki_user: "{{ prometheus_user | default('') }}"
 loki_password: "{{ prometheus_password | default('') }}"
 
-# Port of Alloy's own HTTP server (its UI and readiness check), which uses host
-# networking and is bound to 127.0.0.1. Override it if the port is taken.
-logging_alloy_port: 12345
-
 
 # =============================================================================
 # Emails for failed cron jobs

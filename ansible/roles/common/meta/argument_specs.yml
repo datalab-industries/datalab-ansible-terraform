@@ -283,7 +283,7 @@ argument_specs:
         required: false
         description:
           - Push endpoint of the Loki server that collects the logs, e.g.
-            https://grafana.datalab.industries/loki/api/v1/push.
+            https://grafana.example.org/loki/api/v1/push.
           - When set, Grafana Alloy ships the logs of the API and NGINX containers there, and the API logs in JSON.
             When unset, logs stay on the host and any Alloy container is removed.
       loki_user:

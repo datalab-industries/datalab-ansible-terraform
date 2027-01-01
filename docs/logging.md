@@ -22,7 +22,7 @@ A self-hosted one can be deployed with [datalab-industries/datalab-grafana-deplo
 1. Set up [monitoring](monitoring.md) first, or have a username and password for the Loki server.
 2. Add the push endpoint to the inventory:
    ```yaml
-   loki_push_url: <e.g., https://grafana.datalab.industries/loki/api/v1/push>
+   loki_push_url: <e.g., https://grafana.example.org/loki/api/v1/push>
    ```
    Logs are sent with the same `prometheus_user` and `prometheus_password` as the metrics.
    To use other credentials, also set `loki_user` and `loki_password`.

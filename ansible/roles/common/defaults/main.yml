@@ -163,7 +163,7 @@ monitoring_prometheus_port: 9090
 # the API and NGINX containers to that Loki push endpoint, and the API is told
 # to log in JSON. When it is unset, this role removes any Alloy container.
 # For example:
-#   loki_push_url: https://grafana.datalab.industries/loki/api/v1/push
+#   loki_push_url: https://grafana.example.org/loki/api/v1/push
 # loki_push_url:
 
 # Basic auth for the push endpoint; by default, the same credentials as the

@@ -294,12 +294,6 @@ argument_specs:
         type: str
         required: false
         description: Password for the Loki push endpoint. Defaults to prometheus_password.
-      logging_alloy_port:
-        type: int
-        required: false
-        description:
-          - Port of the Alloy UI and readiness check, bound to 127.0.0.1.
-          - Change it if the host already uses it.
 
       # Emails for failed cron jobs
       cron_mailto:

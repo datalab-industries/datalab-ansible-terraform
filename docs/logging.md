@@ -92,5 +92,4 @@ Under rootless Docker, that is no more than `docker_user` already has.
 Its config is in `~/alloy/config.alloy` in the `docker_user`'s home directory, readable only by that user, as it holds the Loki password.
 Alloy remembers how far it has read each container's log in the `alloy_data` volume, so a restart does not send everything again.
 
-Alloy's own web interface listens on `127.0.0.1:12345`.
-Change the port with `logging_alloy_port` if it is already in use.
+Alloy's own web interface is only reachable from inside the container, where the healthcheck uses it; no port is opened on the host.

@@ -28,7 +28,7 @@ To enable monitoring, add the following to the inventory:
 
 ```yaml
 datalab_prefix: <label for this instance>
-prometheus_remote_write_url: <e.g., https://grafana.datalab.industries/prometheus/api/v1/write>
+prometheus_remote_write_url: <e.g., https://grafana.example.org/prometheus/api/v1/write>
 prometheus_user: <prometheus_username>
 prometheus_password: <prometheus_password>
 ```

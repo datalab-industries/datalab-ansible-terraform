@@ -38,6 +38,7 @@ SECTIONS = {
     "Docker and externally managed hosts": (("Rootless Docker and managed hosts", "../managed-hosts.md"), None),
     "Backups": (("Backups", "../backups.md"), "borg"),
     "Monitoring": (("Monitoring", "../monitoring.md"), "monitoring"),
+    "Logging": (("Sending logs to Loki", "../logging.md"), "logging"),
     "Emails for failed cron jobs": (("Emails for failed cron jobs", "../cron-email.md"), "cron_email"),
     "ChemInventory syncing": (("ChemInventory syncing", "../cheminventory.md"), "cheminventory"),
     "Additional containers": (("Additional containers", "../extras.md"), "extras"),

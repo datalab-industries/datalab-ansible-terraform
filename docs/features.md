@@ -11,6 +11,7 @@ Most are enabled by setting a few variables in the inventory and running the mat
 | --- | --- | --- |
 | [Backups](backups.md) | Native *datalab* snapshots, plus encrypted off-site Borg backups | `make borg` |
 | [Monitoring](monitoring.md) | Prometheus metrics for the server, backups, upgrades and deployed versions | `make monitoring` |
+| [Sending logs to Loki](logging.md) | Sends the API and NGINX logs to Loki, to search them in Grafana | `make` |
 | [Emails for failed cron jobs](cron-email.md) | Mails the output of any scheduled job that fails | `make cron_email` |
 | [ChemInventory syncing](cheminventory.md) | Syncs a ChemInventory inventory into *datalab* on a schedule | `make cheminventory` |
 | [Plugins](plugins.md) | Extends the API server with custom data blocks | `make deploy` |

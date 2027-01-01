@@ -1,0 +1,104 @@
+---
+# Ships container logs to Loki with Grafana Alloy when loki_push_url is set,
+# and removes Alloy otherwise, so that unsetting it turns logging off.
+- name: Ship logs to Loki with Alloy
+  when: loki_push_url | default('') | length > 0
+  block:
+    - name: Check the Loki credentials and Docker socket
+      ansible.builtin.assert:
+        that:
+          - loki_user | length > 0
+          - loki_password | length > 0
+          - docker_host is match('unix://')
+        fail_msg: >-
+          loki_push_url is set, so loki_user and loki_password (or prometheus_user and
+          prometheus_password) must be set too, and docker_host must be a unix socket
+          for Alloy to read the container logs.
+        quiet: true
+
+    # Tags are applied so the included tasks run whenever this role does
+    - name: Build Alloy image
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/tasks/build_local_image.yml"
+        apply:
+          tags: [always]
+      loop: [alloy]
+      loop_control:
+        loop_var: local_image
+
+    - name: Make directory for the Alloy config
+      become: "{{ docker_become }}"
+      become_user: "{{ docker_user }}"
+      ansible.builtin.file:
+        path: "{{ docker_user_home_dir }}/alloy"
+        state: directory
+        mode: "0700"
+
+    # Holds the Loki password, so only docker_user (container root) can read it
+    - name: Render Alloy config
+      become: "{{ docker_become }}"
+      become_user: "{{ docker_user }}"
+      ansible.builtin.template:
+        src: config.alloy.j2
+        dest: "{{ docker_user_home_dir }}/alloy/config.alloy"
+        mode: "0600"
+      register: alloy_config
+
+    # Alloy reads the logs through the Docker API, so it needs the daemon's
+    # socket. Under rootless Docker that is docker_user's own socket, and
+    # container root is docker_user, so Alloy has no more access than the
+    # playbook already gives that user.
+    - name: Launch Alloy container
+      become: "{{ docker_become }}"
+      become_user: "{{ docker_user }}"
+      community.docker.docker_container:
+        name: alloy
+        image: datalab-alloy
+        recreate: "{{ alloy_config.changed }}"
+        network_mode: host
+        state: healthy
+        healthy_wait_timeout: 120
+        restart_policy: always
+        command:
+          - run
+          - /etc/alloy/config.alloy
+          - --storage.path=/var/lib/alloy/data
+          - --server.http.listen-addr=127.0.0.1:{{ logging_alloy_port }}
+          - --disable-reporting
+        volumes:
+          # Positions in each container's log, so a restart does not resend them
+          - alloy_data:/var/lib/alloy/data
+          - "{{ docker_user_home_dir }}/alloy/config.alloy:/etc/alloy/config.alloy:ro"
+          - "{{ docker_host | regex_replace('^unix://', '') }}:/var/run/docker.sock:ro"
+        # The image has bash but no curl or wget
+        healthcheck:
+          test:
+            - CMD
+            - bash
+            - -c
+            - >-
+              exec 3<>/dev/tcp/127.0.0.1/{{ logging_alloy_port }}
+              && printf 'GET /-/ready HTTP/1.0\r\n\r\n' >&3
+              && head -n 1 <&3 | grep -q ' 200 '
+          interval: 30s
+          timeout: 10s
+          retries: 3
+          start_period: 10s
+
+- name: Remove Alloy when logging is not configured
+  when: loki_push_url | default('') | length == 0
+  block:
+    - name: Remove Alloy container
+      become: "{{ docker_become }}"
+      become_user: "{{ docker_user }}"
+      community.docker.docker_container:
+        name: alloy
+        state: absent
+
+    # It holds the Loki password
+    - name: Remove Alloy config
+      become: "{{ docker_become }}"
+      become_user: "{{ docker_user }}"
+      ansible.builtin.file:
+        path: "{{ docker_user_home_dir }}/alloy"
+        state: absent
